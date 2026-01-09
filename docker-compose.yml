@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: digest
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-digest_password}
+      POSTGRES_DB: daily_digest
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U digest -d daily_digest"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://digest:${DB_PASSWORD:-digest_password}@db:5432/daily_digest
+      XAI_API_KEY: ${XAI_API_KEY}
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      APP_URL: ${APP_URL:-http://localhost}
+      FROM_EMAIL: ${FROM_EMAIL:-Daily Digest <digest@yourdomain.com>}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - frontend
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
